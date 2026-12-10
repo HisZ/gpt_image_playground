@@ -24,6 +24,7 @@ export const {
   putAgentConversation,
   clearAgentConversations,
   replaceAgentConversations,
+  updateAgentConversations,
   getImage,
   getImageMeta,
   updateImageDimensions,
@@ -34,6 +35,8 @@ export const {
   putImage,
   deleteImage,
   clearImages,
+  getSyncStateRecord,
+  putSyncStateRecord,
 } = backend
 
 export function putTask(task: TaskRecord): Promise<IDBValidKey> {

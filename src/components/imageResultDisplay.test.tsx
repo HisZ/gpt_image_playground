@@ -5,8 +5,9 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PARAMS, type TaskRecord } from '../types'
 import { useStore } from '../store'
-import { createDefaultOpenAIProfile, normalizeSettings } from '../lib/apiProfiles'
-import { normalizeParamsForSettings } from '../lib/paramCompatibility'
+import { createDefaultOpenAIProfile } from '../providers/profileConfig'
+import { normalizeSettings } from '../store/settingsSchema'
+import { normalizeParamsForSettings } from '../domain/image'
 import TaskCard from './TaskCard'
 import DetailModal from './DetailModal'
 
@@ -52,8 +53,10 @@ async function renderImages(overrides: Partial<TaskRecord>) {
     <section data-testid="detail"><DetailModal /></section>
   </>))
   const img = el.querySelector<HTMLImageElement>('[data-testid="detail"] img[data-image-id="image-a"]')!
-  Object.defineProperties(img, { naturalWidth: { value: 2496, configurable: true }, naturalHeight: { value: 1664, configurable: true } })
-  await act(async () => img.dispatchEvent(new Event('load')))
+  if (img) {
+    Object.defineProperties(img, { naturalWidth: { value: 2496, configurable: true }, naturalHeight: { value: 1664, configurable: true } })
+    await act(async () => img.dispatchEvent(new Event('load')))
+  }
   return {
     task,
     card: el.querySelector('[data-testid="card"]')!,
@@ -62,6 +65,34 @@ async function renderImages(overrides: Partial<TaskRecord>) {
 }
 
 describe('图片结果参数', () => {
+  it('跨域下载受限时显示黄色成功提示并可复制原图链接', async () => {
+    const url = 'https://images.example.com/image.png'
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }))
+    try {
+      const { card } = await renderImages({ outputImages: [], remoteOutputs: [{ requestIndex: 0, url }] })
+      expect(card.textContent).toContain('已生成，图片未下载')
+      const detail = el.querySelector('[data-testid="detail"]')!
+      expect(detail.textContent).toContain('图片已生成，未能下载')
+      const copy = Array.from(detail.querySelectorAll('button')).find((button) => button.textContent === '复制图片链接')!
+      await act(async () => copy.click())
+      expect(writeText).toHaveBeenCalledWith(url)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('已下载和未下载的图片混合时居中提示，真正的生成失败显示部分失败', async () => {
+    const remoteOutputs = [{ requestIndex: 1, url: 'https://images.example.com/result.png', downloadError: '图片 URL 下载失败：HTTP 404' }]
+    const { card } = await renderImages({ remoteOutputs })
+    expect(card.textContent).toContain('已生成，部分图片未下载')
+    const next = el.querySelector<HTMLButtonElement>('[data-testid="detail"] button.absolute.right-2')!
+    await act(async () => next.click())
+    expect(el.querySelector('[data-testid="detail"]')?.textContent).toContain('HTTP 404')
+    const partial = await renderImages({ outputImages: [], remoteOutputs, outputErrors: [{ requestIndex: 0, error: '生成失败' }] })
+    expect(partial.card.textContent).toContain('部分失败')
+  })
+
   it.each([undefined, '2k', '1024x1024'])('卡片和详情均使用实测尺寸，忽略接口 size=%s', async (size) => {
     const params = { size, aspect_ratio: '16:9', resolution: '1K' }
     const result = await renderImages({ actualParams: params, actualParamsByImage: { 'image-a': params } })
@@ -72,7 +103,7 @@ describe('图片结果参数', () => {
     expect(result.detail.textContent).toContain('分辨率1K|2K')
     expect(result.task.params).toMatchObject({ aspect_ratio: '16:9', resolution: '1K' })
     const badge = Array.from(result.card.querySelectorAll('[role="button"]')).find((item) => item.textContent === '2K')!
-    expect(badge.className).toContain('bg-yellow-100')
+    expect(badge.className).toContain('bg-tint-yellow-strong')
     await act(async () => badge.dispatchEvent(new MouseEvent('click', { bubbles: true })))
     expect(result.card.querySelector('[role="tooltip"]')?.textContent).toBe('图片实际值')
   })
@@ -84,7 +115,7 @@ describe('图片结果参数', () => {
     expect(result.detail.textContent).toContain('分辨率2K')
     expect(result.detail.textContent).not.toContain('2K|2K')
     const badge = Array.from(result.detail.querySelectorAll('[role="button"]')).find((item) => item.textContent === '3:2')!
-    expect(badge.className).not.toContain('bg-yellow-100')
+    expect(badge.className).not.toContain('bg-tint-yellow-strong')
   })
 
   it.each([
@@ -119,6 +150,7 @@ describe('图片结果参数', () => {
     const next = el.querySelector<HTMLButtonElement>('[data-testid="detail"] button.absolute.right-2')!
     await act(async () => next.click())
     const img = el.querySelector<HTMLImageElement>('[data-testid="detail"] img[data-image-id="image-b"]')!
+    expect(img).toBeTruthy()
     Object.defineProperties(img, { naturalWidth: { value: 1024 }, naturalHeight: { value: 1024 } })
     await act(async () => img.dispatchEvent(new Event('load')))
     expect(result.detail.textContent).toContain('比例16:9|1:1')
@@ -135,7 +167,7 @@ describe('图片结果参数', () => {
     const result = await renderImages({ params, apiModel: profile.model, actualParams: { size: resolution } })
     expect(result.card.textContent).toContain('尺寸2496x1664')
     expect(result.card.textContent).toContain('分辨率2K')
-    const highlighted = Array.from(result.card.querySelectorAll('.bg-yellow-100')).map((item) => item.textContent)
+    const highlighted = Array.from(result.card.querySelectorAll('.bg-tint-yellow-strong')).map((item) => item.textContent)
     expect(highlighted).toEqual(resolution === '1K' ? ['2K'] : [])
     expect(result.detail.textContent).toContain(resolution === '1K' ? '分辨率1K|2K' : '分辨率2K')
   })
@@ -145,7 +177,7 @@ describe('图片结果参数', () => {
     const settings = normalizeSettings({ profiles: [profile], activeProfileId: profile.id })
     const params = normalizeParamsForSettings({ ...DEFAULT_PARAMS, aspect_ratio: 'custom', size: '1024x1024' }, settings)
     const result = await renderImages({ params, apiModel: profile.model })
-    expect(result.card.querySelector('.bg-yellow-100')?.textContent).toBe('2496x1664')
+    expect(result.card.querySelector('.bg-tint-yellow-strong')?.textContent).toBe('2496x1664')
     expect(result.detail.textContent).toContain('尺寸1024x1024|2496x1664')
     expect(result.detail.textContent).not.toContain('分辨率')
   })

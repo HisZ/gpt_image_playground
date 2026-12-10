@@ -1,6 +1,6 @@
 import type { TaskParams } from '../types'
 
-const SIZE_PATTERN = /^\s*(\d+)\s*[xX×]\s*(\d+)\s*$/
+export const SIZE_PATTERN = /^\s*(\d+)\s*[xX×]\s*(\d+)\s*$/
 const RATIO_PATTERN = /^\s*(\d+(?:\.\d+)?)\s*[:xX×]\s*(\d+(?:\.\d+)?)\s*$/
 const SIZE_MULTIPLE = 16
 const MAX_EDGE = 3840
@@ -78,21 +78,24 @@ function normalizeDimensions(width: number, height: number) {
   return { width: normalizedWidth, height: normalizedHeight }
 }
 
-export function normalizeImageSize(size: string) {
-  const trimmed = size.trim()
-  const match = trimmed.match(SIZE_PATTERN)
-  if (!match) return trimmed
+export function parseImageDimensions(size: string) {
+  const match = size.match(SIZE_PATTERN)
+  if (!match) return null
+  const dimensions = { width: Number(match[1]), height: Number(match[2]) }
+  return hasImageDimensions(dimensions) ? dimensions : null
+}
 
-  const { width, height } = normalizeDimensions(Number(match[1]), Number(match[2]))
+export function normalizeImageSize(size: string) {
+  const dimensions = parseImageDimensions(size)
+  if (!dimensions) return size.trim()
+  const { width, height } = normalizeDimensions(dimensions.width, dimensions.height)
   return `${width}x${height}`
 }
 
 export function normalizeSeedreamImageSize(size: string) {
-  const match = size.match(SIZE_PATTERN)
-  if (!match) return ''
-  let width = Number(match[1])
-  let height = Number(match[2])
-  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) return ''
+  const dimensions = parseImageDimensions(size)
+  if (!dimensions) return ''
+  let { width, height } = dimensions
   for (let i = 0; i < 4; i++) {
     width = Math.min(width, height * 16)
     height = Math.min(height, width * 16)
@@ -122,13 +125,9 @@ export function getSeedreamRatioSize(resolution: string, ratio: string) {
 }
 
 export function normalizeCodexCliImageSize(size: string) {
-  const trimmed = size.trim()
-  const match = trimmed.match(SIZE_PATTERN)
-  if (!match) return trimmed
-
-  const originalWidth = Number(match[1])
-  const originalHeight = Number(match[2])
-  const normalized = normalizeDimensions(originalWidth, originalHeight)
+  const dimensions = parseImageDimensions(size)
+  if (!dimensions) return size.trim()
+  const normalized = normalizeDimensions(dimensions.width, dimensions.height)
   if (normalized.width * normalized.height > MAX_1K_PIXELS) {
     return calculateImageSize('1K', `${normalized.width}:${normalized.height}`) ?? `${normalized.width}x${normalized.height}`
   }
@@ -251,6 +250,7 @@ const RESOLUTION_TIERS = [
   { label: '2K', side: 2048 },
   { label: '3K', side: 3072 },
   { label: '4K', side: 4096 },
+  { label: '8K', side: 8192 },
 ]
 
 // 容差按对数差计，覆盖各家取整（Gemini 的 4:3 实际为 1184x864，约差 3%）。

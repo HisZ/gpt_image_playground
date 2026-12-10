@@ -6,9 +6,9 @@ import { usePreventBackgroundScroll } from '../hooks/usePreventBackgroundScroll'
 import { createMaskPreviewDataUrl } from '../lib/canvasImage'
 import { suppressGlobalClicks } from '../lib/clickSuppression'
 import { ensureImageCached, getCachedImage } from '../lib/imageCache'
+import { getTopDialog } from '../lib/dialogLayers'
 import { getImageComments } from '../lib/promptImageMentions'
-import { getInputImageProfile } from '../lib/inputImageLimits'
-import { getMaskDisabledReason } from '../lib/paramCompatibility'
+import { getInputImageProfile, getImageEditSupport } from '../domain/image'
 import { CommentPin } from './CommentMarks'
 import MarkupOverlay from './input/markupOverlay'
 import { CloseIcon, EditIcon, RefreshIcon } from './icons'
@@ -19,6 +19,7 @@ const SWIPE_INTENT_THRESHOLD = 10
 const SWIPE_ACTION_THRESHOLD = 40
 const DOUBLE_TAP_DELAY = 350
 const DOUBLE_TAP_DISTANCE = 40
+const TAP_MAX_DURATION = 300
 
 type TouchIntent = 'none' | 'horizontal-swipe' | 'vertical-move' | 'zoom-pan' | 'pinch'
 
@@ -32,7 +33,7 @@ export default function Lightbox() {
   const setLightboxImageId = useStore((s) => s.setLightboxImageId)
   const maskDraft = useStore((s) => s.maskDraft)
   const clearMaskDraft = useStore((s) => s.clearMaskDraft)
-  const maskDisabledReason = useStore((s) => getMaskDisabledReason(getInputImageProfile(s), s.params.output_format))
+  const maskDisabledReason = useStore((s) => getImageEditSupport(getInputImageProfile(s), s.params, s.settings, s.appMode === 'agent', s.inputImages.length).maskDisabledReason)
   const lightboxContext = useStore((s) => s.lightboxContext)
   const inputImages = useStore((s) => s.inputImages)
   const lightboxMarkupIds = useStore((s) => s.lightboxMarkupIds)
@@ -265,6 +266,7 @@ export default function Lightbox() {
   useEffect(() => {
     if (!lightboxImageId || !showNav) return
     const onKey = (e: KeyboardEvent) => {
+      if (getTopDialog()) return
       if (e.key === 'ArrowLeft') { e.preventDefault(); goPrev() }
       if (e.key === 'ArrowRight') { e.preventDefault(); goNext() }
     }
@@ -386,6 +388,8 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
   const touchMovedRef = useRef(false)
   const swipeHandledRef = useRef(false)
   const doubleTapHandledRef = useRef(false)
+  const suppressIncomingTouchRef = useRef(false)
+  const touchSuppressedRef = useRef(false)
   const closeTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // 判断本次 mousedown → mouseup 是否发生了拖拽，用于区分点击和拖拽
@@ -401,15 +405,6 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
     tyRef.current = 0
     rerender()
   }, [src, rerender])
-
-  useEffect(() => {
-    const suppressClick = () => {
-      suppressNextClickRef.current = true
-    }
-
-    window.addEventListener('image-context-menu-dismiss-lightbox-click', suppressClick)
-    return () => window.removeEventListener('image-context-menu-dismiss-lightbox-click', suppressClick)
-  }, [])
 
   const getCenter = useCallback(() => {
     const rect = containerRef.current?.getBoundingClientRect()
@@ -432,6 +427,23 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
       suppressClickTimerRef.current = null
     }, 350)
   }, [])
+
+  useEffect(() => {
+    const suppressClick = (e: Event) => {
+      cancelCloseTap()
+      tapRef.current = { time: 0, x: 0, y: 0 }
+      suppressNextClickBriefly()
+      if (e instanceof CustomEvent && e.detail?.type === 'touchstart') {
+        suppressIncomingTouchRef.current = true
+        queueMicrotask(() => {
+          suppressIncomingTouchRef.current = false
+        })
+      }
+    }
+
+    window.addEventListener('image-context-menu-dismiss-lightbox-click', suppressClick)
+    return () => window.removeEventListener('image-context-menu-dismiss-lightbox-click', suppressClick)
+  }, [cancelCloseTap, suppressNextClickBriefly])
 
   const resetTouchGesture = useCallback(() => {
     touchStartRef.current = null
@@ -558,6 +570,16 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
     if (!el) return
 
     const onTouchStart = (e: TouchEvent) => {
+      if (suppressIncomingTouchRef.current) {
+        suppressIncomingTouchRef.current = false
+        touchSuppressedRef.current = true
+        cancelCloseTap()
+        tapRef.current = { time: 0, x: 0, y: 0 }
+        resetTouchGesture()
+        return
+      }
+      if (touchSuppressedRef.current) return
+
       if (e.touches.length === 2) {
         e.preventDefault()
         cancelCloseTap()
@@ -579,6 +601,7 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
         }
         dragRef.current.active = false
       } else if (e.touches.length === 1) {
+        cancelCloseTap()
         const t = e.touches[0]
         const now = Date.now()
         const prev = tapRef.current
@@ -628,6 +651,7 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
     }
 
     const onTouchMove = (e: TouchEvent) => {
+      if (touchSuppressedRef.current) return
       if (pinchRef.current.active && e.touches.length === 2) {
         e.preventDefault()
         const [a, b] = [e.touches[0], e.touches[1]]
@@ -671,6 +695,14 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
       if (e.touches.length < 2) pinchRef.current.active = false
       if (e.touches.length === 0) {
         dragRef.current.active = false
+        if (touchSuppressedRef.current) {
+          touchSuppressedRef.current = false
+          cancelCloseTap()
+          suppressNextClickBriefly()
+          tapRef.current = { time: 0, x: 0, y: 0 }
+          resetTouchGesture()
+          return
+        }
         if (hadMultiTouchRef.current) {
           hadMultiTouchRef.current = false
           tapRef.current = { time: 0, x: 0, y: 0 }
@@ -685,8 +717,13 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
         }
 
         const start = touchStartRef.current
+        if (!start) {
+          resetTouchGesture()
+          return
+        }
         const changed = e.changedTouches[0]
-        const dx = start && changed ? changed.clientX - start.x : 0
+        const dx = changed ? changed.clientX - start.x : 0
+        const elapsed = Date.now() - start.time
         const intent = touchIntentRef.current
         const moved = touchMovedRef.current
 
@@ -704,7 +741,8 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
           return
         }
 
-        if (moved || intent === 'vertical-move' || intent === 'zoom-pan') {
+        if (moved || intent === 'vertical-move' || intent === 'zoom-pan' || elapsed >= TAP_MAX_DURATION) {
+          cancelCloseTap()
           suppressNextClickBriefly()
           tapRef.current = { time: 0, x: 0, y: 0 }
           resetTouchGesture()
@@ -741,15 +779,28 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
       tapRef.current = { time: 0, x: 0, y: 0 }
       hadMultiTouchRef.current = false
       doubleTapHandledRef.current = false
+      suppressIncomingTouchRef.current = false
+      touchSuppressedRef.current = false
       pinchRef.current.active = false
       dragRef.current.active = false
       resetTouchGesture()
+    }
+
+    const onContextMenu = () => {
+      cancelCloseTap()
+      tapRef.current = { time: 0, x: 0, y: 0 }
+      dragRef.current.active = false
+      suppressNextClickBriefly()
+      if (touchStartRef.current) {
+        touchSuppressedRef.current = true
+      }
     }
 
     el.addEventListener('touchstart', onTouchStart, { passive: false })
     el.addEventListener('touchmove', onTouchMove, { passive: false })
     el.addEventListener('touchend', onTouchEnd)
     el.addEventListener('touchcancel', onTouchCancel)
+    el.addEventListener('contextmenu', onContextMenu)
     return () => {
       cancelCloseTap()
       if (suppressClickTimerRef.current) {
@@ -760,6 +811,7 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
       el.removeEventListener('touchmove', onTouchMove)
       el.removeEventListener('touchend', onTouchEnd)
       el.removeEventListener('touchcancel', onTouchCancel)
+      el.removeEventListener('contextmenu', onContextMenu)
     }
   }, [apply, cancelCloseTap, getCenter, onClose, onNext, onPrev, resetTouchGesture, showNav, suppressNextClickBriefly])
 
@@ -835,7 +887,7 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
                 <CommentPin index={idx} />
               </button>
               {/* 收起时向气泡一侧缩小淡出 */}
-              <span className={`absolute bottom-0 w-max max-w-[18rem] whitespace-pre-wrap break-words rounded-xl border border-gray-200/80 bg-white/95 px-3 py-2 text-sm leading-snug text-gray-800 shadow-lg backdrop-blur-md transition-[opacity,transform] duration-150 ease-out dark:border-white/[0.08] dark:bg-gray-800/95 dark:text-gray-100 ${
+              <span className={`absolute bottom-0 w-max max-w-[18rem] whitespace-pre-wrap break-words rounded-xl border border-line bg-popover px-3 py-2 text-sm leading-snug text-fg shadow-lg backdrop-blur-md transition-[opacity,transform] duration-150 ease-out ${
                 comment.x > 0.6 ? 'right-full mr-1.5 origin-bottom-right' : 'left-full ml-1.5 origin-bottom-left'
               } ${hiddenCommentIndexes.includes(idx) ? 'scale-75 opacity-0' : 'scale-100 opacity-100'}`}>
                 {comment.text}
@@ -880,7 +932,7 @@ function LightboxInner({ src, comments, imageId, markupImageId, maskPreviewSrc, 
           </button>
           <button
             type="button"
-            className="flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-blue-500 px-5 py-2.5 text-sm font-medium text-white shadow-md transition hover:bg-blue-600 hover:shadow-blue-500/25 active:scale-95"
+            className="flex items-center justify-center gap-2 whitespace-nowrap rounded-xl btn-primary px-5 py-2.5 text-sm font-medium shadow-md transition hover:shadow-blue-500/25 active:scale-95"
             onClick={onRemoveMask ?? onEdit}
           >
             {onRemoveMask ? <CloseIcon className="w-4 h-4" /> : <EditIcon className="w-4 h-4" />}

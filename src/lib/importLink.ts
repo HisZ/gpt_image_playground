@@ -1,10 +1,12 @@
-import { shouldReturnBase64 } from './apiProfiles'
 import { DEFAULT_STREAM_PARTIAL_IMAGES, type ApiProfile, type AppSettings } from '../types'
-import { createDefaultOpenAIProfile, getApiProviderLabel, getCustomProviderDefinition, normalizeSettings } from './apiProfiles'
-import { normalizeBaseUrl } from './devProxy'
-import { getPresetConfig } from './presetConfig'
+import { isRecord } from './isRecord'
+import { createDefaultOpenAIProfile, DEFAULT_FAL_BASE_URL, getApiProviderLabel, getCustomProviderDefinition, shouldReturnBase64 } from '../providers/profileConfig'
+import { normalizeSettings } from '../store/settingsSchema'
+import { isBuiltInProvider } from '../providers/providerOptions'
+import { hasSameProfileEndpoint, normalizeProfileBaseUrl } from './defaultApiUrl'
+import { enforcePresetConfigPolicy, getPresetConfig, isPresetConfigOnlyEnabled, isPresetConfigParamsLocked } from './presetConfig'
 import { readRuntimeEnv } from './runtimeEnv'
-import { buildSettingsFromUrlParams, getExplicitUrlSettingsIds, getUrlSettingsPayload, hasUrlSettingParams } from './urlSettings'
+import { buildSettingsFromUrlParams, getExplicitUrlSettingsIds, getProfileUnsupportedModelWarnings, getUrlSettingsPayload, hasUrlSettingParams } from './urlSettings'
 
 /** 导入确认框中的一个参数变化：before 为删除行，after 为新增行，note 为不变的说明 */
 export interface ImportLinkDiffRow {
@@ -24,11 +26,18 @@ export interface ImportLinkDiffValue {
   fixed?: boolean
 }
 
+export interface ImportLinkDiffWarning {
+  label: string
+  model: string
+  reason: string
+}
+
 export interface ImportLinkDiffGroup {
   title: string
   /** 地址变了而继续使用已保存的 Key，已保存的 Key 会被发往新地址 */
   keyReuse?: boolean
   rows: ImportLinkDiffRow[]
+  warnings?: ImportLinkDiffWarning[]
 }
 
 /** 本次运行中已提示过的导入链接，只保存在内存中；本机刚复制的导入链接也加入，切回窗口时不再提示 */
@@ -45,10 +54,6 @@ export function getProfileImportBaseUrl(client: boolean, href: string, webAppUrl
   return webAppUrl ? `${webAppUrl}/` : `${DEEP_LINK_PROTOCOL}//`
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
 function isHttpUrl(value: string | null) {
   if (!value) return false
   try {
@@ -61,7 +66,7 @@ function isHttpUrl(value: string | null) {
 
 /**
  * 判断一段文本是否为导入链接，是则返回其中的查询参数。
- * deep link 只要带有导入参数即可；网页链接可能来自任意域名，要求带有可解析的配置或合法的 apiUrl，避免普通网址被误判。
+ * deep link 只要带有导入参数即可；网页链接可能来自任意域名，需要完整配置、API 地址或内置服务商及其配置参数。
  */
 export function parseImportLink(text: string): URLSearchParams | null {
   const value = text.trim()
@@ -79,9 +84,11 @@ export function parseImportLink(text: string): URLSearchParams | null {
   if (url.protocol === DEEP_LINK_PROTOCOL) return hasUrlSettingParams(params) ? params : null
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
 
-  const payload = getUrlSettingsPayload(params)
+  const payload = getUrlSettingsPayload(params, false)
   if (isRecord(payload) && Array.isArray(payload.profiles) && payload.profiles.length > 0) return params
-  return isHttpUrl(params.get('apiUrl')) ? params : null
+  if (isHttpUrl(params.get('apiUrl'))) return params
+  if (!isBuiltInProvider(params.get('provider'))) return null
+  return params.get('apiKey')?.trim() || params.get('profileId')?.trim() || (params.has('apiUrl') && params.get('model')?.trim()) ? params : null
 }
 
 /** 生成导入确认对话框的说明。直接比较导入前后的设置，确认框描述的就是导入后的实际变化；所有展示文本都在这里经过安全处理，渲染层只按原样显示 */
@@ -100,7 +107,10 @@ export function describeImportLink(params: URLSearchParams, settings: AppSetting
         profiles: [...settings.profiles, ...restoredProfiles],
       })
     : settings
-  const next = normalizeSettings({ ...current, ...buildSettingsFromUrlParams(current, params) })
+  const patch = buildSettingsFromUrlParams(current, params)
+  const rawNext = normalizeSettings({ ...current, ...patch })
+  const next = !Object.keys(patch).length ? current
+    : isPresetConfigParamsLocked() || isPresetConfigOnlyEnabled() ? enforcePresetConfigPolicy(rawNext) : rawNext
 
   // 链接内容不可信：先把空白折叠成空格，防止伪造换行；名称等过长时截断，主机名始终完整显示
   const text = (value: string) => value.replace(/\s+/g, ' ').trim()
@@ -114,8 +124,10 @@ export function describeImportLink(params: URLSearchParams, settings: AppSetting
   const formatUrl = (profile: ApiProfile) => {
     try {
       // 输入和流程与 buildApiUrl 发请求时完全一致，不能先折叠空白：URL 解析会删除中间的 Tab 和换行，折叠成空格会让预览与实际主机不符
-      const url = new URL(normalizeBaseUrl(profile.baseUrl.trim(), profile.provider === 'google' ? 'v1beta' : 'v1'))
-      return `${url.protocol}//${url.host}${clip(`${url.pathname}${url.search}`.replace(/^\/$/, ''), 40)}`
+      const base = normalizeProfileBaseUrl(profile.provider, profile.baseUrl)
+      const url = new URL(base || (profile.provider === 'fal' ? DEFAULT_FAL_BASE_URL : ''))
+      const path = url.pathname === '/' && !base.endsWith('/') ? '' : url.pathname
+      return `${url.protocol}//${url.host}${clip(path + url.search, 40)}`
     } catch {
       // 无法解析时不截断，避免藏起真实地址
       return text(profile.baseUrl)
@@ -130,6 +142,7 @@ export function describeImportLink(params: URLSearchParams, settings: AppSetting
     ['服务商类型', (p) => getCustomProviderDefinition(next, p.provider) ? literal(clip(getApiProviderLabel(next, p.provider))) : fixed(getApiProviderLabel(next, p.provider))],
     ['API 代理', (p) => onOff(p.apiProxy)],
     ['API 接口', (p) => p.apiMode === 'responses' ? fixed('Responses API') : p.apiMode === 'images' ? fixed('Images API') : literal(clip(String(p.apiMode)))],
+    ['在输入框模型列表中展示', (p) => onOff(p.showInModelList)],
     ['首页选中的模型', (p) => literal(clip(p.selectedModel ?? ''))],
     ['推理强度', (p) => p.reasoningEffort ? literal(clip(p.reasoningEffort)) : fixed('默认')],
     ['图像模型 ID', (p) => literal(clip(p.imageGenerationModel ?? ''))],
@@ -144,7 +157,7 @@ export function describeImportLink(params: URLSearchParams, settings: AppSetting
     ['配置说明', (p) => literal(clip(p.description ?? ''))],
   ]
   // 上面已逐项展示的字段；其余字段（如其他服务商的草稿，可能含地址）有变化时统一提示
-  const shownKeys = new Set(['name', 'baseUrl', 'model', 'apiKey', 'provider', 'apiProxy', 'apiMode', 'selectedModel', 'imageGenerationModel', 'svgModel', 'svgReasoningEffort', 'reasoningEffort', 'streamImages', 'streamPartialImages', 'transparentBackgroundMethod', 'responseFormatB64Json', 'codexCli', 'timeout', 'description'])
+  const shownKeys = new Set(['name', 'baseUrl', 'model', 'apiKey', 'provider', 'apiProxy', 'apiMode', 'showInModelList', 'selectedModel', 'imageGenerationModel', 'svgModel', 'svgReasoningEffort', 'reasoningEffort', 'streamImages', 'streamPartialImages', 'transparentBackgroundMethod', 'responseFormatB64Json', 'codexCli', 'timeout', 'description'])
   const hidden = (profile: ApiProfile) => JSON.stringify(Object.entries(profile).filter(([key]) => !shownKeys.has(key)))
   // 新增配置只有 + 行，值为空的字段没有意义，不列出
   const fieldRows = (before: ApiProfile, after: ApiProfile, showBefore: boolean): ImportLinkDiffRow[] => fields
@@ -171,11 +184,17 @@ export function describeImportLink(params: URLSearchParams, settings: AppSetting
 
   // 改了地址的修改项排在最前；所有项全部列出，过多时由确认框内容区滚动
   modified.sort((a, b) => Number(b.baseUrl !== oldById.get(b.id)!.baseUrl) - Number(a.baseUrl !== oldById.get(a.id)!.baseUrl))
+  const getModelWarnings = (profile: ApiProfile): ImportLinkDiffWarning[] | undefined => {
+    const warnings = getProfileUnsupportedModelWarnings(profile, getCustomProviderDefinition(next, profile.provider))
+      .map((item) => ({ label: item.label, model: clip(item.model), reason: text(item.reason) }))
+    return warnings.length ? warnings : undefined
+  }
   const groups: ImportLinkDiffGroup[] = [
     ...modified.map((profile) => {
       const old = oldById.get(profile.id)!
       const urlChanged = old.baseUrl !== profile.baseUrl
       const keyKept = old.apiKey === profile.apiKey && Boolean(profile.apiKey)
+      const keyReuse = keyKept && (old.provider !== profile.provider || !hasSameProfileEndpoint(profile.provider, old.baseUrl, profile.baseUrl))
       const rows: ImportLinkDiffRow[] = []
       if (old.name !== profile.name) rows.push({ label: '名称', before: literal(clip(old.name)), after: literal(clip(profile.name)) })
       if (urlChanged) rows.push({ label: 'API 地址', before: literal(formatUrl(old)), after: literal(formatUrl(profile)) })
@@ -183,13 +202,15 @@ export function describeImportLink(params: URLSearchParams, settings: AppSetting
       rows.push(...fieldRows(old, profile, true))
       // 只描述 Key 的来源，不显示原文
       if (old.apiKey !== profile.apiKey) rows.push({ label: 'API Key', before: old.apiKey ? { text: '已保存的 Key', hint: true } : empty, after: profile.apiKey ? { text: '链接中的 Key', hint: true } : empty })
-      else if (keyKept) rows.push({ label: 'API Key', note: urlChanged ? '将继续使用该配置已保存的 API Key，并发送到新的 API 地址' : '将继续使用该配置已保存的 API Key' })
+      else if (keyKept) rows.push({ label: 'API Key', note: keyReuse ? '将继续使用该配置已保存的 API Key，并发送到新的 API 地址' : '将继续使用该配置已保存的 API Key' })
       if (hidden(old) !== hidden(profile)) rows.push({ label: '其他设置', note: '将修改该配置的其他内部设置' })
+      const warnings = getModelWarnings(profile)
       return {
         title: `修改配置「${name(old.name)}」`,
         // 地址变了而 Key 沿用时，已保存的 Key 会被发往新地址，标题旁显示提示
-        keyReuse: urlChanged && keyKept ? true : undefined,
+        keyReuse: keyReuse || undefined,
         rows,
+        ...(warnings ? { warnings } : {}),
       }
     }),
     ...added.map((profile) => {
@@ -198,6 +219,7 @@ export function describeImportLink(params: URLSearchParams, settings: AppSetting
         ...next,
         profiles: [{ id: profile.id, name: profile.name, provider: profile.provider, baseUrl: profile.baseUrl, apiKey: profile.apiKey, model: profile.model, imageGenerationModel: createDefaultOpenAIProfile().imageGenerationModel }],
       }).profiles.find((item) => item.id === profile.id) ?? profile
+      const warnings = getModelWarnings(profile)
       return {
         title: `新增配置「${name(profile.name)}」`,
         rows: [
@@ -206,6 +228,7 @@ export function describeImportLink(params: URLSearchParams, settings: AppSetting
           ...fieldRows(base, profile, false),
           profile.apiKey ? { label: 'API Key', after: { text: '链接中的 Key', hint: true } } : { label: 'API Key', note: '链接中未包含 API Key' },
         ],
+        ...(warnings ? { warnings } : {}),
       }
     }),
   ]
