@@ -1,4 +1,5 @@
 import { useRef, useEffect, useCallback, useState, useMemo, useLayoutEffect } from 'react'
+import { t, translateMessage, useLanguage } from '../lib/i18n'
 import { useStore, submitTask, submitAgentMessage, stopAgentResponse } from '../store'
 import { getInputImageProfile, isAgentTextModel, resolveImageSpec } from '../domain/image'
 import { createSettingsForApiProfile, getActiveApiProfile, getAgentImageApiProfile, getAgentTextApiProfile } from '../store/settingsSchema'
@@ -8,10 +9,11 @@ import { getAgentTextModelUnsupportedReason, getHybridPreferredImageModel, getIm
 import { getInputImageUrls } from '../lib/inputImages'
 import { splitBatchPrompts } from '../lib/batchPrompts'
 import { suppressGlobalClicks } from '../lib/clickSuppression'
+import { useTooltip } from '../hooks/useTooltip'
 import SizePickerModal from './SizePickerModal'
+import ViewportTooltip from './ViewportTooltip'
 import { ImportIcon, LinkIcon, PlusIcon, SketchIcon } from './icons'
 import AddImageUrlsModal from './input/addImageUrlsModal'
-import ButtonTooltip from './input/buttonTooltip'
 import DragUploadOverlay from './input/dragUploadOverlay'
 import InputBatchBars from './input/inputBatchBars'
 import InputParamsPanel from './input/inputParamsPanel'
@@ -30,6 +32,7 @@ function useIsMobile() {
 }
 
 export default function InputBar() {
+  useLanguage()
   const prompt = useStore((s) => s.prompt)
   const appMode = useStore((s) => s.appMode)
   const inputImages = useStore((s) => s.inputImages)
@@ -55,11 +58,10 @@ export default function InputBar() {
   const { isDragging, handleFileUpload } = useImageUpload()
   const [promptExpanded, setPromptExpanded] = useState(false)
   const [promptExpandedTop, setPromptExpandedTop] = useState(0)
-  const [submitHover, setSubmitHover] = useState(false)
-  const [attachHover, setAttachHover] = useState(false)
   const [mobileCollapsed, setMobileCollapsed] = useState(false)
   const [showSizePicker, setShowSizePicker] = useState(false)
   const [showUploadMenu, setShowUploadMenu] = useState(false)
+  const addImageTooltip = useTooltip({ enabled: () => !showUploadMenu })
   const [showAddImageUrls, setShowAddImageUrls] = useState(false)
   const handleRef = useRef<HTMLDivElement>(null)
   const dragTouchRef = useRef({ startY: 0, moved: false })
@@ -125,7 +127,7 @@ export default function InputBar() {
   ), [appMode, settings, settingsActiveProfile])
   const activeProfile = useMemo(() => getInputImageProfile({ settings, appMode, reusedTaskApiProfileId, reusedTaskApiModel }), [settings, appMode, reusedTaskApiProfileId, reusedTaskApiModel])
   const isTemporarilyReusedProfile = activeProfile.id !== currentActiveProfile.id
-  // 首页可选择其他勾选了展示在输入框模型列表中的配置；Agent 和临时复用其他配置时只列出当前配置
+  // Agent 模式和临时复用其他配置时只列出当前配置
   const canSwitchProfile = appMode === 'gallery' && !isTemporarilyReusedProfile
   const visibleModelGroups = useMemo(() => (
     getApiProfileModelGroups(settings, activeProfile.id, canSwitchProfile)
@@ -206,27 +208,35 @@ export default function InputBar() {
   const loadingImages = inputImages.some((img) => !img.dataUrl)
   const inputImageLimit = imageSpec.output.inputImageLimit
   const inputLimitHint = inputImageLimit === 0
-    ? `${params.output_format.toUpperCase()} 输出不支持参考图，请移除参考图或切换格式`
-    : `超出当前模型的 ${inputImageLimit} 张参考图上限，请移除超限图片或切换模型后提交`
+    ? t('inputBar.outputDoesNotSupportReferenceImagesRemove', { value: params.output_format.toUpperCase() })
+    : t('inputBar.thisModelAcceptsUpToReferenceImages', { count: inputImageLimit })
   const batchEnabled = appMode === 'gallery' && settings.showBatchPrompt && settings.batchPromptEnabled
   // 批量进行中始终在画廊显示入口，以便查看进度和停止
   const showBatch = appMode === 'gallery' && (settings.showBatchPrompt || batchRunning)
   const batchPromptCount = useMemo(() => batchEnabled ? splitBatchPrompts(prompt).length : 0, [batchEnabled, prompt])
   const submitButtonAriaLabel = activeAgentIsRunning
-    ? '停止生成'
+    ? t('inputBar.stopGeneration')
     : hasSubmitApiConfig
-    ? maskDraft ? '遮罩编辑' : batchEnabled ? `批量生成 ${batchPromptCount} 条` : '生成图像'
-    : '请先配置 API'
-  const submitDisabledReason = !hasSubmitApiConfig ? '尚未完成 API 配置，请在右上角设置中进行'
-    : unsupportedModelReason ?? imageSpec.error ?? (loadingImages ? '正在读取参考图'
+    ? maskDraft ? t('inputBar.editWithMask') : batchEnabled ? t('inputBar.generateBatch', { batchPromptCount }) : t('inputBar.generateImage')
+    : t('inputBar.configureApiFirst')
+  const submitValidationError = unsupportedModelReason ?? imageSpec.error
+  const submitDisabledReason = !hasSubmitApiConfig ? t('inputBar.openSettingsInTheUpperRightCorner')
+    : submitValidationError != null ? translateMessage(submitValidationError) : (loadingImages ? t('inputBar.loadingReferenceImages')
     : !batchRunning ? ''
-    : appMode === 'agent' ? '画廊批量任务进行中，请等待完成或回到画廊停止后再提交' : '批量任务进行中，请等待完成或停止后再提交')
+    : appMode === 'agent' ? t('inputBar.aGalleryBatchIsRunningWaitFor') : t('inputBar.aBatchIsRunningWaitForIt'))
   const canSubmit = Boolean(prompt.trim() && !activeAgentIsRunning && !submitDisabledReason)
-  const submitTooltipText = activeAgentIsRunning ? '停止生成' : submitDisabledReason
-  const showSubmitTooltip = submitHover && Boolean(submitTooltipText)
+  const submitTooltipText = activeAgentIsRunning ? t('inputBar.stopGeneration') : submitDisabledReason
+  const submitDisabled = hasSubmitApiConfig && !activeAgentIsRunning && !canSubmit
+  const submitTooltip = useTooltip({
+    showOnClick: submitDisabled && Boolean(submitTooltipText),
+    enabled: () => Boolean(submitTooltipText),
+  })
+  useEffect(() => {
+    if (!submitTooltipText) submitTooltip.dismiss()
+  }, [submitTooltipText, submitTooltip.dismiss])
   const promptPlaceholder = batchEnabled
-    ? '每条提示词之间空两行分隔，可输入 @ 来指定参考图...'
-    : '描述你想生成的图片，可输入 @ 来指定参考图...'
+    ? t('inputBar.leaveTwoBlankLinesBetweenPromptsEnter')
+    : t('inputBar.describeTheImageYouWantToGenerate')
   const submitCurrentMode = useCallback(() => {
     if (appMode === 'agent') {
       void submitAgentMessage()
@@ -237,11 +247,9 @@ export default function InputBar() {
   const stopActiveAgentResponse = useCallback(() => {
     stopAgentResponse(activeAgentConversationId)
   }, [activeAgentConversationId])
-  const sizeOptions = imageSpec.controls.size.options
-  const autoSizeReason = imageSpec.sizePolicy.mode === 'seedream' && sizeOptions?.slice(1).some((option) => !option.disabledReason)
-    ? undefined : sizeOptions?.[0]?.disabledReason
 
-  const uploadImageTooltipText = '添加图片'
+  const autoSizeReason = imageSpec.controls.size.options?.[0]?.disabledReason
+  const uploadImageTooltipText = t('inputBar.addImage')
   useEffect(() => {
     if (Object.keys(imageSpec.draftChanges).length) setParams(imageSpec.draftChanges)
   }, [imageSpec.draftChanges, setParams])
@@ -312,16 +320,14 @@ export default function InputBar() {
     }
   }, [])
   const addImageButton = (
-    <div
-      data-add-image-menu
-      className="relative flex-shrink-0"
-      onMouseEnter={() => setAttachHover(true)}
-      onMouseLeave={() => setAttachHover(false)}
-    >
-      {!isMobile && <ButtonTooltip visible={attachHover && !showUploadMenu} text={uploadImageTooltipText} />}
+    <div data-add-image-menu className="relative flex-shrink-0">
+      <ViewportTooltip {...addImageTooltip.tooltipProps} className="whitespace-nowrap">
+        {uploadImageTooltipText}
+      </ViewportTooltip>
       <button
+        {...addImageTooltip.handlers}
         onClick={() => {
-          setAttachHover(false)
+          addImageTooltip.dismiss()
           setShowUploadMenu(!showUploadMenu)
         }}
         className="p-2.5 rounded-xl transition-all shadow-sm bg-gray-200 dark:bg-white/[0.06] hover:bg-gray-300 dark:hover:bg-white/[0.1] text-fg-muted hover:shadow"
@@ -332,51 +338,51 @@ export default function InputBar() {
       </button>
 
       {showUploadMenu && (
-        <div className={`absolute bottom-full ${isMobile ? 'left-0' : 'right-0'} mb-2 w-32 bg-popover rounded-xl shadow-lg border border-line overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-2 duration-200`}>
+        <div className={`absolute bottom-full ${isMobile ? 'left-0' : 'right-0'} mb-2 min-w-32 w-max bg-popover rounded-xl shadow-lg border border-line overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-2 duration-200`}>
           {isMobile && (
             <button
-              className="w-full px-4 py-3 text-left text-sm text-fg-body hover:bg-fill flex items-center gap-2 transition-colors"
+              className="w-full whitespace-nowrap px-4 py-3 text-left text-sm text-fg-body hover:bg-fill flex items-center gap-2 transition-colors"
               onClick={() => {
                 setShowUploadMenu(false)
                 cameraInputRef.current?.click()
               }}
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
-              拍照
+              {t('inputBar.takePhoto')}
             </button>
           )}
           <button
-            className="w-full px-4 py-3 text-left text-sm text-fg-body hover:bg-fill flex items-center gap-2 transition-colors"
+            className="w-full whitespace-nowrap px-4 py-3 text-left text-sm text-fg-body hover:bg-fill flex items-center gap-2 transition-colors"
             onClick={() => {
               setShowUploadMenu(false)
               fileInputRef.current?.click()
             }}
           >
-            <ImportIcon className="w-4 h-4" />
-            上传图片
+            <ImportIcon className="w-4 h-4 shrink-0" />
+            {t('inputBar.uploadImage')}
           </button>
           <button
-            className="w-full px-4 py-3 text-left text-sm text-fg-body hover:bg-fill flex items-center gap-2 transition-colors"
+            className="w-full whitespace-nowrap px-4 py-3 text-left text-sm text-fg-body hover:bg-fill flex items-center gap-2 transition-colors"
             onClick={() => {
               setShowUploadMenu(false)
               setShowAddImageUrls(true)
             }}
           >
-            <LinkIcon className="w-4 h-4" />
-            添加链接
+            <LinkIcon className="w-4 h-4 shrink-0" />
+            {t('common.addLinks')}
           </button>
           <button
-            className="w-full px-4 py-3 text-left text-sm text-fg-body hover:bg-fill flex items-center gap-2 transition-colors"
+            className="w-full whitespace-nowrap px-4 py-3 text-left text-sm text-fg-body hover:bg-fill flex items-center gap-2 transition-colors"
             onClick={() => {
               setShowUploadMenu(false)
               setSketchBoard({ baseImageSrc: null })
             }}
           >
-            <SketchIcon className="w-4 h-4" />
-            画板
+            <SketchIcon className="w-4 h-4 shrink-0" />
+            {t('common.sketchBoard')}
           </button>
         </div>
       )}
@@ -473,22 +479,29 @@ export default function InputBar() {
             </div>
             <div className="flex items-center gap-2 sm:shrink-0">
               {addImageButton}
-              <div
-                className="relative flex-1 sm:flex-none"
-                onMouseEnter={() => setSubmitHover(true)}
-                onMouseLeave={() => setSubmitHover(false)}
-              >
-                <ButtonTooltip visible={showSubmitTooltip} text={submitTooltipText} />
+              <div className="relative flex-1 sm:flex-none" {...submitTooltip.handlers}>
+                <ViewportTooltip {...submitTooltip.tooltipProps} className="w-max max-w-[calc(100vw-1rem)] break-words whitespace-normal">
+                  {submitTooltipText}
+                </ViewportTooltip>
                 <button
-                  onClick={() => activeAgentIsRunning ? stopActiveAgentResponse() : hasSubmitApiConfig ? submitCurrentMode() : setShowSettings(true)}
-                  disabled={activeAgentIsRunning ? false : hasSubmitApiConfig ? !canSubmit : false}
+                  onClick={() => {
+                    if (submitDisabled) return
+                    submitTooltip.dismiss()
+                    if (activeAgentIsRunning) stopActiveAgentResponse()
+                    else if (hasSubmitApiConfig) submitCurrentMode()
+                    else setShowSettings(true)
+                  }}
+                  disabled={submitDisabled && !submitTooltipText}
+                  aria-disabled={submitDisabled}
                   aria-label={submitButtonAriaLabel}
                   className={`w-full flex items-center justify-center gap-2 py-2.5 sm:p-2.5 rounded-xl text-sm font-medium transition-all shadow-sm sm:hover:shadow ${
                     activeAgentIsRunning
                       ? 'btn-danger'
                       : !hasSubmitApiConfig
                       ? 'bg-gray-300 dark:bg-white/[0.06] text-white cursor-pointer'
-                      : 'btn-primary disabled:bg-gray-300 dark:disabled:bg-white/[0.04] disabled:opacity-50 disabled:cursor-not-allowed'
+                      : submitDisabled
+                      ? 'bg-gray-300 dark:bg-white/[0.04] text-white opacity-50 cursor-not-allowed'
+                      : 'btn-primary'
                   }`}
                 >
                   {activeAgentIsRunning ? (
@@ -500,7 +513,7 @@ export default function InputBar() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
                     </svg>
                   )}
-                  <span className="sm:hidden">{activeAgentIsRunning ? '停止生成' : maskDraft ? '遮罩编辑' : batchEnabled ? `批量生成 ${batchPromptCount} 条` : '生成图像'}</span>
+                  <span className="sm:hidden">{activeAgentIsRunning ? t('inputBar.stopGeneration') : maskDraft ? t('inputBar.editWithMask') : batchEnabled ? t('inputBar.generateBatch', { batchPromptCount }) : t('inputBar.generateImage')}</span>
                 </button>
               </div>
             </div>

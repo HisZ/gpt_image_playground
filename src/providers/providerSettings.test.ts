@@ -167,6 +167,15 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ colorMode: 'bogus' }).colorMode).toBe('system')
   })
 
+  it('defaults language to auto and drops invalid values', () => {
+    expect(DEFAULT_SETTINGS.language).toBe('auto')
+    expect(normalizeSettings({}).language).toBe('auto')
+    expect(normalizeSettings({ language: 'zh-CN' }).language).toBe('zh-CN')
+    expect(normalizeSettings({ language: 'en' }).language).toBe('en')
+    expect(normalizeSettings({ language: 'auto' }).language).toBe('auto')
+    expect(normalizeSettings({ language: 'ja-JP' }).language).toBe('auto')
+  })
+
   it('defaults font settings to following the deployment for old data', () => {
     const settings = normalizeSettings({ enterSubmit: true })
 
@@ -443,11 +452,23 @@ describe('homepage model groups', () => {
     const groups = getApiProfileModelGroups({
       profiles: [profile('a', 'm1,m2'), profile('b', 'm3'), profile('c', 'm4', { showInModelList: true })],
       activeProfileId: 'b',
+      showAllProfilesInModelList: false,
     })
 
     expect(groups.map((group) => group.profileId)).toEqual(['b', 'c'])
     expect(groups[0]).toMatchObject({ name: 'b', models: ['m3'], providerLabel: 'OpenAI' })
     expect(groups[1].models).toEqual(['m4'])
+  })
+
+  it('shows all profiles with the active one first only when switching is allowed', () => {
+    const settings = {
+      profiles: [profile('a', 'm1,m2'), profile('b', 'm3'), profile('c', 'm4', { showInModelList: true })],
+      activeProfileId: 'b',
+      showAllProfilesInModelList: true,
+    }
+
+    expect(getApiProfileModelGroups(settings).map((group) => group.profileId)).toEqual(['b', 'a', 'c'])
+    expect(getApiProfileModelGroups(settings, 'a', false).map((group) => group.models)).toEqual([['m1', 'm2']])
   })
 
   it('keeps the active profile first and keeps configuration order for the rest', () => {
@@ -480,7 +501,7 @@ describe('homepage model groups', () => {
 
     expect(active.model).toBe('m3')
     expect(getApiProfileModelGroups(settings, active.id, false)).toEqual([
-      { profileId: 'b', name: 'b', providerLabel: 'OpenAI', models: ['m2', 'm3'] },
+      { profileId: 'b', name: 'b', provider: 'openai', providerLabel: 'OpenAI', models: ['m2', 'm3'] },
     ])
   })
 
@@ -493,7 +514,7 @@ describe('homepage model groups', () => {
 
     expect(active.model).toBe('m3')
     expect(getApiProfileModelGroups(settings, active.id, false)).toEqual([
-      { profileId: 'b', name: 'b', providerLabel: 'OpenAI', models: ['m2', 'm3'] },
+      { profileId: 'b', name: 'b', provider: 'openai', providerLabel: 'OpenAI', models: ['m2', 'm3'] },
     ])
   })
 })

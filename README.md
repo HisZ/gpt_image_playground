@@ -10,6 +10,8 @@
 [![React](https://img.shields.io/badge/React-19-20232A?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
+简体中文 | [English](README.en.md)
+
 **支持 GPT Image、Gemini（Nano Banana）、Grok 和 Seedream 的图片生成与编辑工具**
 
 提供 Web UI 和 Windows 客户端，支持 OpenAI 兼容、Google、xAI、字节跳动、New API、sub2api 和 fal.ai 接口，也可通过自定义供应商配置接入非标准 API。<br>
@@ -17,9 +19,9 @@
 
 <br>
 
-[![Vercel 在线体验](https://img.shields.io/badge/Vercel-%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-black?style=for-the-badge&logo=vercel&logoColor=white)](https://gpt-image-playground.cooksleep.dev)
+[![GPT Image Playground Vercel 在线体验](https://img.shields.io/badge/Vercel-%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-black?style=for-the-badge&logo=vercel&logoColor=white)](https://gpt-image-playground.cooksleep.dev)
 &nbsp;&nbsp;&nbsp;
-[![GitHub Pages 在线体验](https://img.shields.io/badge/GitHub%20Pages-%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-222222?style=for-the-badge&logo=github&logoColor=white)](https://cooksleep.github.io/gpt_image_playground)
+[![GPT Image Playground GitHub Pages 在线体验](https://img.shields.io/badge/GitHub%20Pages-%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-222222?style=for-the-badge&logo=github&logoColor=white)](https://cooksleep.github.io/gpt_image_playground)
 
 </div>
 
@@ -58,15 +60,9 @@
 </tr>
 <tr>
 <td width="180" align="center" valign="middle">
-  <a href="https://api.sublyx.org/register?aff=U62PAZERCHEA"><img src="https://github.com/user-attachments/assets/828b0b12-f07d-4408-a6d7-627056b81b76" alt="Sublyx" width="150"></a>
+  <a href="https://api.sublyx.net/register?aff=U62PAZERCHEA"><img src="https://github.com/user-attachments/assets/828b0b12-f07d-4408-a6d7-627056b81b76" alt="Sublyx" width="150"></a>
 </td>
-<td valign="middle"><b><a href="https://api.sublyx.org/register?aff=U62PAZERCHEA">Sublyx</a></b>&nbsp;是一家稳定高效的 AI API 聚合网关，支持 OpenAI、Claude、Grok、Codex、gpt-image-2 等主流模型，兼容 OpenAI SDK、Claude Code、Codex、Cherry Studio 等常用工具。通过<a href="https://api.sublyx.org/register?aff=U62PAZERCHEA">链接注册</a>并使用优惠码 <code>IMG2</code>，可额外领取 10 刀额度。<a href="https://img2.icedit.ai">生图工作台</a></td>
-</tr>
-<tr>
-<td width="180" align="center" valign="middle">
-  <a href="https://apixo.ai/zh?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=logo"><img src="https://github.com/user-attachments/assets/61e8ddf0-fc22-416b-9252-8614c2dcdfc9" alt="APIXO AI" width="150"></a>
-</td>
-<td valign="middle"><b><a href="https://apixo.ai/zh?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=brand_mention">APIXO AI</a></b>&nbsp;是一站式 AI 视频制作与多模态创作平台，支持 Seedream 5.5 生图与参考图编辑，提供在线创作、API 和 <a href="https://apixo.ai/zh/mcp?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=mcp_page">MCP 接入</a>。<a href="https://apixo.ai/zh/models/seedream-5-5?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=gpt_image_playground&amp;utm_content=seedream_5_5">Seedream 5.5 生图 API</a> 限时七折，输出图像 $0.014/张起（按输出规格计费，输入图像另计）。</td>
+<td valign="middle"><b><a href="https://api.sublyx.net/register?aff=U62PAZERCHEA">Sublyx</a></b>&nbsp;是一家稳定高效的 AI API 聚合网关，支持 OpenAI、Claude、Grok、Codex、gpt-image-2 等主流模型，兼容 OpenAI SDK、Claude Code、Codex、Cherry Studio 等常用工具。通过<a href="https://api.sublyx.net/register?aff=U62PAZERCHEA">链接注册</a>并使用优惠码 <code>IMG2</code>，可额外领取 10 刀额度。<a href="https://img2.icedit.ai">生图工作台</a></td>
 </tr>
 </table>
 
@@ -127,12 +123,13 @@
 - **多模型、多供应商**：支持 GPT Image、Gemini（Nano Banana）、Grok 和 Seedream 等主流图像模型，可保存多套配置并快速搜索、切换模型；自动识别并提示不再支持的旧代模型。
 - **非标准 API 也能接入**：通过[自定义供应商](#custom-provider-config)配置请求参数和结果读取方式，无需修改代码；可借助外部 AI 根据接口文档生成配置。
 - **从生成到精修**：支持多张参考图、局部遮罩、画板与评论标注，生成结果可直接用于下一轮修改；可按模型能力生成透明背景图片、SVG 和 GIF。
+- **图片编辑历史**：在任务详情中可打开独立的编辑历史弹窗，以树状结构查看源图、多轮修改记录和批量编辑产生的分支，支持自由切换预览并跳转到对应任务详情。
 - **批量生成与实时预览**：一次生成多张图片，也可批量提交多条提示词，排队或并发执行；支持流式预览、进度查看和失败重试。
 - **Agent 多轮创作**：通过对话连续生成和修改图片，引用历史结果、切换对话分支，按需开启网络搜索；支持原生模式与混合模式（文本模型与图像模型分开配置），生成图片同步到画廊。
 - **参数与结果清晰可见**：灵活选择比例、分辨率档位或自定义宽高，查看真实图片尺寸、耗时和改写后的提示词，高亮对比请求与结果的差异。
 - **本地画廊与收藏**：记录和图片保存在本地，支持搜索筛选、多收藏夹、批量下载与备份，也可单独删除任务中的图片或失败记录。
 - **多设备增量云同步**：通过[云同步](#cloud-sync)接入 S3 兼容存储或 WebDAV，按内容去重增量同步历史图片、任务、收藏夹、Agent 对话及可选配置。
-- **桌面与移动端都顺手**：支持粘贴、拖拽、框选和移动端侧滑多选，提供主题、字体与操作习惯设置；Windows 客户端还支持应用内更新和本机 AI 工具调用。
+- **桌面与移动端都顺手**：支持粘贴、拖拽、框选和移动端侧滑多选，提供中英文界面（跟随浏览器或系统语言自动切换，可在「设置 → 外观配置」中手动切换）、主题、字体与操作习惯设置；Windows 客户端还支持应用内更新和本机 AI 工具调用。
 
 ---
 
@@ -165,7 +162,7 @@ Windows 用户可以直接安装桌面客户端；网页版可以部署到 Verce
 
 Claude Code、Codex 等本机 AI 工具可通过客户端生成和编辑图片、读取历史记录及管理配置。
 
-安装时勾选“添加到 PATH”，再到 **「设置 → Skill」** 安装随附 Skill，AI 工具即可了解调用方式。使用时保持客户端打开，已安装的 Skill 会随客户端自动更新。调用细节见 [CLI 参考](skills/gpt-image-playground/references/cli.md)。
+安装时勾选“添加到 PATH”，再到 **「设置 → Skill」** 安装随附 Skill，AI 工具即可了解调用方式。使用时保持客户端打开，已安装的 Skill 会随客户端自动更新。调用细节见 [CLI 参考](src-tauri/resources/skills/gpt-image-playground/references/cli.md)。
 
 **自行构建**
 
@@ -497,7 +494,7 @@ VITE_DEFAULT_API_URL=https://你的域名?settings=%7B%22profiles%22%3A%5B...%5D
 | `description` | 否 | 配置说明，支持 Markdown，显示在“当前配置”下方的说明卡片中。 |
 | `showInModelList` | 否 | 在输入框模型列表中展示此配置及其模型，默认 `false`。当前配置的模型始终可见。 |
 | `name` | 是 | 配置名称。 |
-| `provider` | 是 | `"openai"`（OpenAI 兼容）、`"google"`（Google）、`"xai"`（xAI）、`"bytedance"`（字节跳动）、`"new-api"`（New API，New API 渠道优先使用）、`"sb2api-async"`（sub2api 异步）、`"fal"`（fal.ai），或 `customProviders` 中的供应商 ID。 |
+| `provider` | 是 | `"openai"`（OpenAI 兼容）、`"google"`（Google）、`"xai"`（xAI）、`"bytedance"`（字节跳动）、`"new-api"`（New API，New API 渠道优先使用）、`"sb2api-async"`（sub2api 异步，支持 OpenAI 与 Grok 分组）、`"fal"`（fal.ai），或 `customProviders` 中的供应商 ID。 |
 | `baseUrl` | 是 | API 基础地址，末尾 `/` 的规则见表下说明；fal.ai 可留空。 |
 | `apiProxy` | 否 | 网页版是否使用部署端 API 代理，默认 `false`。桌面端和 CLI 忽略此开关。 |
 | `apiKey` | 否 | API Key。建议省略，由用户自行填写。 |
@@ -719,6 +716,7 @@ https://cooksleep.github.io/gpt_image_playground?provider=new-api&apiUrl={addres
 | `when` | 可选，显示条件，缺省时总是显示 |
 | `action` | 可选，主按钮 `{ "label": "下载客户端", "url": "https://..." }` |
 | `media` | 可选，卡片顶部的媒体 `{ "type": "html" \| "image", "src": "announcements/xxx.html", "aspectRatio": "16/9" }` |
+| `locales` | 可选，按语言代码（如 `"en"`、`"zh-CN"`）覆盖展示文案与媒体地址，支持 `title`、`content`、`note`、`actionLabel`、`mediaSrc`，同一 `id` 共享已读状态 |
 
 `media.src` 为不以 `/` 开头的相对路径；`html` 页面需引用同目录下的外部 `.css`、`.js` 文件。
 
@@ -732,7 +730,7 @@ https://cooksleep.github.io/gpt_image_playground?provider=new-api&apiUrl={addres
 |------|------|
 | `platform` | `"web"` 或 `"client"` |
 | `os` | `"windows"`、`"macos"`、`"linux"`、`"android"`、`"ios"` 或 `"other"` |
-| `language` | 浏览器语言，如 `"zh-CN"` |
+| `language` | 应用当前界面语言，`"zh-CN"` 或 `"en"` |
 | `version` | 当前应用版本，如 `{ "gte": "0.8.0" }` |
 | `imageCount` | 画廊中成功生成的图片数 |
 | `taskCount` | 画廊任务数 |

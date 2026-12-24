@@ -31,12 +31,18 @@ export default defineConfig(async ({ command, mode }) => {
   return {
     plugins: [react()],
     base: process.env.VITE_WEB_AUTH_REQUIRED === '1' ? '/' : './',
+    build: {
+      rollupOptions: {
+        input: { main: resolve('index.html'), en: resolve('en/index.html') },
+      },
+    },
     envDir,
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
       __DEV_PROXY_CONFIG__: JSON.stringify(devProxyConfig),
     },
     test: {
+      setupFiles: ['./src/test/setup.ts'],
       // Node 25+ 自带全局 localStorage，未指定 --localstorage-file 时为 undefined，还会挡住 jsdom 的实现
       execArgv: process.allowedNodeEnvironmentFlags.has('--no-experimental-webstorage') ? ['--no-experimental-webstorage'] : [],
     },

@@ -88,6 +88,16 @@ describe('服务商与设置规整', () => {
     expect(next.DEFAULT_SETTINGS.profiles[0]).toMatchObject({ provider, baseUrl: provider === 'new-api' ? 'https://example.com' : 'https://example.com/v1', apiMode: 'responses', streamImages: false, timeout: 42 })
   })
 
+  it('does not treat a deployment profile explicitly named 默认 as the stock profile', async () => {
+    vi.stubEnv('VITE_DEFAULT_API_URL', 'https://example.com/v1?profileName=%E9%BB%98%E8%AE%A4')
+    vi.resetModules()
+    const config = await import('./profileConfig')
+    const profile = config.normalizeApiProfile(config.createDefaultDeploymentProfile())
+    expect(profile.name).toBe('默认')
+    expect(config.isDefaultOpenAIProfile(profile)).toBe(true)
+    expect(config.getApiProfileNameKey(profile)).toBeUndefined()
+  })
+
   it('旧排序中补入 New API，保留用户已有的排序和自定义配置', () => {
     const order = ['fal', 'sb2api-async', 'xai', 'openai', 'google', 'bytedance']
     expect(settings.normalizeSettings({ providerOrder: order }).providerOrder).toEqual([...order, 'new-api'])
@@ -702,7 +712,7 @@ describe('Agent 混合模式与 Gemini 文本/图像自动选择', () => {
 
     expect(profile.baseUrl).toBe('https://www.cctq.ai/v1')
     expect(profile.apiKey).toBe('')
-    expect(profile.model).toBe('gpt-image-2.5-sunburst, gpt-image-2, gpt-image-2.5-flare')
+    expect(profile.model).toBe('gpt-image-2.5-sunburst, gpt-image-2, gpt-image-2.5-flare, gpt-image-2.6-sunburst, gpt-image-2.6-flare')
     expect(getActiveApiProfile({ profiles: [profile] }).model).toBe('gpt-image-2.5-sunburst')
     expect(validateApiProfile(profile)).toBeNull()
     expect(buildProfileApiUrl(profile, 'images/generations')).toBe('/api/default-provider/images/generations')
@@ -711,6 +721,7 @@ describe('Agent 混合模式与 Gemini 文本/图像自动选择', () => {
     expect(validateApiProfile(previous)).toBe('缺少 API Key')
     expect(normalizeSettings(migrateWebDefaultApiSettings({ profiles: [previous] })).baseUrl).toBe(profile.baseUrl)
     expect(normalizeSettings(migrateWebDefaultApiSettings({ profiles: [{ ...previous, baseUrl: profile.baseUrl }] })).profiles[0].model).toBe(profile.model)
+    expect(normalizeSettings(migrateWebDefaultApiSettings({ profiles: [{ ...profile, model: 'gpt-image-2.5-sunburst, gpt-image-2, gpt-image-2.5-flare' }] })).profiles[0].model).toBe(profile.model)
     const custom = { ...profile, model: 'gpt-image-2.6-flare' }
     expect(normalizeSettings(migrateWebDefaultApiSettings({ profiles: [custom] })).profiles[0]).toMatchObject(custom)
     expect(normalizeSettings(migrateWebDefaultApiSettings({ profiles: [personal] })).profiles[0]).toMatchObject(personal)

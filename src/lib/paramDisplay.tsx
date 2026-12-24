@@ -1,8 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
 import type { TaskParams, TaskRecord } from '../types'
+import { t } from './i18n'
+import { formatParameterOptionLabel } from '../domain/image'
+import { useTooltip } from '../hooks/useTooltip'
 import ViewportTooltip from '../components/ViewportTooltip'
 
 type ParamKey = keyof TaskParams
+
+export function formatBackgroundLabel(value: string) {
+  const label = formatParameterOptionLabel('background', value)
+  switch (value) {
+    case 'auto': return t('common.auto')
+    case 'transparent': return t('paramDisplay.transparent')
+    case 'opaque': return t('paramDisplay.opaque')
+    default: return label
+  }
+}
 
 interface ParamValueProps {
   task: TaskRecord
@@ -19,46 +31,25 @@ interface ActualValueBadgeProps {
   tooltip?: string
 }
 
-export function ActualValueBadge({ value, className = '', variant = 'highlight', tooltip = 'API 实际响应值' }: ActualValueBadgeProps) {
-  const [tooltipVisible, setTooltipVisible] = useState(false)
-  const touchTimerRef = useRef<number | null>(null)
+export function ActualValueBadge({ value, className = '', variant = 'highlight', tooltip = t('paramDisplay.actualApiResponseValue') }: ActualValueBadgeProps) {
+  const tooltipState = useTooltip({ showOnClick: true })
   const colorClass = variant === 'normal'
     ? 'bg-fill text-fg-muted'
     : 'bg-tint-yellow-strong text-yellow-800 dark:text-yellow-300'
-
-  useEffect(() => () => {
-    if (touchTimerRef.current != null) window.clearTimeout(touchTimerRef.current)
-  }, [])
-
-  const clearTouchTimer = () => {
-    if (touchTimerRef.current != null) {
-      window.clearTimeout(touchTimerRef.current)
-      touchTimerRef.current = null
-    }
-  }
 
   return (
     <span
       className={`relative inline-flex cursor-help ${colorClass} ${className}`}
       role="button"
       tabIndex={0}
-      onMouseEnter={() => setTooltipVisible(true)}
-      onMouseLeave={() => setTooltipVisible(false)}
-      onFocus={() => setTooltipVisible(true)}
-      onBlur={() => setTooltipVisible(false)}
-      onClick={() => setTooltipVisible(true)}
-      onTouchStart={() => {
-        clearTouchTimer()
-        touchTimerRef.current = window.setTimeout(() => {
-          setTooltipVisible(true)
-          touchTimerRef.current = null
-        }, 450)
+      {...tooltipState.handlers}
+      onClick={(e) => {
+        e.stopPropagation()
+        tooltipState.handlers.onClick()
       }}
-      onTouchEnd={clearTouchTimer}
-      onTouchCancel={clearTouchTimer}
     >
       {value}
-      <ViewportTooltip visible={tooltipVisible} className="whitespace-nowrap">
+      <ViewportTooltip {...tooltipState.tooltipProps} className="whitespace-nowrap">
         {tooltip}
       </ViewportTooltip>
     </span>
@@ -72,7 +63,7 @@ export function getParamDisplay(task: TaskRecord, paramKey: ParamKey, actualPara
   const actualValue = actualParams?.[paramKey]
   const hasActualValue = actualValue !== undefined && actualValue !== null
   const actualOnly = hasActualValue && (requestedValue == null || !supportsTaskParam(task, paramKey))
-  const displayValue = actualValue ?? requestedValue ?? '未设置'
+  const displayValue = actualValue ?? requestedValue ?? t('paramDisplay.unset')
   const isMismatch =
     hasActualValue && !actualOnly &&
     requestedValue !== 'auto' &&

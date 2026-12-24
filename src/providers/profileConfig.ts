@@ -29,8 +29,9 @@ export const DEFAULT_API_URL_PATCH = isImportableConfigUrl(RAW_DEFAULT_API_URL)
   : parseDefaultApiUrl(RAW_DEFAULT_API_URL || (WEB_DEFAULT_API_ENABLED ? WEB_DEFAULT_API_URL : DOCKER_DEPLOYMENT && DEFAULT_OPENAI_API_PROXY ? '' : OPENAI_DEFAULT_BASE_URL))
 const OPENAI_DEFAULTS = !DEFAULT_API_URL_PATCH?.provider || DEFAULT_API_URL_PATCH.provider === 'openai' ? DEFAULT_API_URL_PATCH : null
 export const DEFAULT_BASE_URL = OPENAI_DEFAULTS?.baseUrl ?? (DEFAULT_API_URL_PATCH ? OPENAI_DEFAULT_BASE_URL : '')
+export const PREVIOUS_DEFAULT_IMAGE_MODELS = 'gpt-image-2.5-sunburst, gpt-image-2, gpt-image-2.5-flare'
 export const DEFAULT_IMAGE_MODELS = WEB_DEFAULT_API_ENABLED && DEFAULT_BASE_URL === WEB_DEFAULT_API_URL
-  ? 'gpt-image-2.5-sunburst, gpt-image-2, gpt-image-2.5-flare'
+  ? 'gpt-image-2.5-sunburst, gpt-image-2, gpt-image-2.5-flare, gpt-image-2.6-sunburst, gpt-image-2.6-flare'
   : DEFAULT_IMAGES_MODEL
 export { DEFAULT_IMAGES_MODEL } from '../domain/image/modelCatalog'
 export const DEFAULT_RESPONSES_MODEL = 'gpt-6.2-sol'
@@ -469,12 +470,14 @@ export function getProfileById(settings: AppSettings, profileId: string | null |
 export interface ApiProfileModelGroup {
   profileId: string
   name: string
+  nameKey?: ReturnType<typeof getApiProfileNameKey>
+  provider: ApiProvider
   providerLabel: string
   models: string[]
 }
 
 /**
- * 实际使用的配置排在最前；允许跨配置选择时，追加开启展示的配置并保持原有顺序。
+ * 当前配置排在最前，允许跨配置选择时按原顺序追加全部或勾选的配置。
  * 模型列表从保存的配置读取，解析后的运行时配置只包含当前选中的模型。
  */
 export function getApiProfileModelGroups(
@@ -485,15 +488,21 @@ export function getApiProfileModelGroups(
   const normalized = normalizeProfileCollection(settings)
   const currentId = activeProfileId ?? normalized.activeProfileId
   const presetOnly = isPresetConfigOnlyEnabled()
+  const showAllProfiles = isRecord(settings) && settings.showAllProfilesInModelList === true
   const groups = normalized.profiles
     .filter((profile) => !presetOnly || isPresetProfile(profile.id))
-    .filter((profile) => profile.id === currentId || (canSwitchProfile && profile.showInModelList))
-    .map((profile) => ({
-      profileId: profile.id,
-      name: profile.name,
-      providerLabel: getApiProviderLabel(normalized, profile.provider),
-      models: splitModelList(profile.model),
-    }))
+    .filter((profile) => profile.id === currentId || (canSwitchProfile && (showAllProfiles || profile.showInModelList)))
+    .map((profile) => {
+      const nameKey = getApiProfileNameKey(profile)
+      return {
+        profileId: profile.id,
+        name: profile.name,
+        ...(nameKey && { nameKey }),
+        provider: profile.provider,
+        providerLabel: getApiProviderLabel(normalized, profile.provider),
+        models: splitModelList(profile.model),
+      }
+    })
     .filter((group) => group.models.length > 0)
   const activeIndex = groups.findIndex((group) => group.profileId === currentId)
   if (activeIndex <= 0) return groups
@@ -524,6 +533,16 @@ export function validateApiProfile(
 export function isDefaultOpenAIProfile(profile: ApiProfile, overrides?: Partial<ApiProfile>): boolean {
   if (profile.id !== DEFAULT_OPENAI_PROFILE_ID || profile.apiKey || profile.isDefault || profile.provider !== 'openai') return false
   return getApiProfileContentKey(profile) === getApiProfileContentKey(normalizeApiProfile(createDefaultOpenAIProfile(overrides)))
+}
+
+export function getApiProfileNameKey(profile: Pick<ApiProfile, 'id' | 'name'>) {
+  if (isPresetProfile(profile.id)) return
+  const hasDefaultId = profile.id === DEFAULT_OPENAI_PROFILE_ID
+  if (hasDefaultId && DEFAULT_API_URL_PATCH?.name) return
+  if (hasDefaultId && profile.name === '默认') return 'common.default' as const
+  if (profile.name === '新配置' && (hasDefaultId || /^(?:openai|fal|profile)-[a-z0-9]+-[a-z0-9]{0,5}$/.test(profile.id))) {
+    return 'common.newConfiguration' as const
+  }
 }
 
 export function hasOnlyDefaultProfiles(settings: AppSettings): boolean {

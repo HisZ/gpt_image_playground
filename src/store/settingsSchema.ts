@@ -26,6 +26,7 @@ import {
   isDefaultOpenAIProfile,
   normalizeProfileCollection,
   OPENAI_DEFAULT_BASE_URL,
+  PREVIOUS_DEFAULT_IMAGE_MODELS,
   resolveApiProfileModel,
   splitModelList,
 } from '../providers/profileConfig'
@@ -60,6 +61,7 @@ export const APP_SETTINGS_SCOPE = {
   persistInputOnRestart: 'sync',
   reuseTaskApiProfileTemporarily: 'sync',
   alwaysShowRetryButton: 'sync',
+  showTaskNavigationBar: 'sync',
   saveTasksToActiveFavoriteCollection: 'sync',
   retryMode: 'sync',
   allowPromptRewrite: 'sync',
@@ -70,10 +72,12 @@ export const APP_SETTINGS_SCOPE = {
   enterSubmit: 'sync',
   privacyModeShortcut: 'sync',
   colorMode: 'sync',
+  language: 'sync',
   uiFont: 'sync',
   uiFontName: 'sync',
   monoFont: 'sync',
   monoFontName: 'sync',
+  showAllProfilesInModelList: 'sync',
   showBatchPrompt: 'sync',
   batchPromptEnabled: 'sync',
   batchPromptMode: 'sync',
@@ -192,6 +196,7 @@ export function normalizeSettings(input: Partial<AppSettings> | unknown): AppSet
     persistInputOnRestart: typeof record.persistInputOnRestart === 'boolean' ? record.persistInputOnRestart : true,
     reuseTaskApiProfileTemporarily: typeof record.reuseTaskApiProfileTemporarily === 'boolean' ? record.reuseTaskApiProfileTemporarily : false,
     alwaysShowRetryButton: typeof record.alwaysShowRetryButton === 'boolean' ? record.alwaysShowRetryButton : false,
+    showTaskNavigationBar: typeof record.showTaskNavigationBar === 'boolean' ? record.showTaskNavigationBar : true,
     saveTasksToActiveFavoriteCollection: typeof record.saveTasksToActiveFavoriteCollection === 'boolean' ? record.saveTasksToActiveFavoriteCollection : true,
     retryMode: normalizeRetryMode(record.retryMode, record.alwaysShowRetryButton === true),
     allowPromptRewrite: typeof record.allowPromptRewrite === 'boolean' ? record.allowPromptRewrite : false,
@@ -202,10 +207,12 @@ export function normalizeSettings(input: Partial<AppSettings> | unknown): AppSet
     enterSubmit: typeof record.enterSubmit === 'boolean' ? record.enterSubmit : false,
     privacyModeShortcut: normalizeShortcutSetting(record.privacyModeShortcut, DEFAULT_PRIVACY_MODE_SHORTCUT),
     colorMode: record.colorMode === 'light' || record.colorMode === 'dark' ? record.colorMode : 'system',
+    language: record.language === 'zh-CN' || record.language === 'en' ? record.language : 'auto',
     uiFont: normalizeFontMode(record.uiFont),
     uiFontName: typeof record.uiFontName === 'string' ? record.uiFontName.trim() : '',
     monoFont: normalizeFontMode(record.monoFont),
     monoFontName: typeof record.monoFontName === 'string' ? record.monoFontName.trim() : '',
+    showAllProfilesInModelList: typeof record.showAllProfilesInModelList === 'boolean' ? record.showAllProfilesInModelList : false,
     showBatchPrompt: typeof record.showBatchPrompt === 'boolean' ? record.showBatchPrompt : false,
     batchPromptEnabled: typeof record.batchPromptEnabled === 'boolean' ? record.batchPromptEnabled : false,
     batchPromptMode: record.batchPromptMode === 'concurrent' ? 'concurrent' : 'queue',
@@ -325,6 +332,7 @@ export function migrateWebDefaultApiSettings(input: unknown): unknown {
   const needsDefaults = (profile: ApiProfile) =>
     isDefaultOpenAIProfile(profile, { baseUrl: OPENAI_DEFAULT_BASE_URL, model: DEFAULT_IMAGES_MODEL })
     || isDefaultOpenAIProfile(profile, { baseUrl: WEB_DEFAULT_API_URL, model: DEFAULT_IMAGES_MODEL })
+    || isDefaultOpenAIProfile(profile, { baseUrl: WEB_DEFAULT_API_URL, model: PREVIOUS_DEFAULT_IMAGE_MODELS })
   if (!settings.profiles.some(needsDefaults)) return input
   const profiles = settings.profiles.map((profile) => needsDefaults(profile)
     ? { ...profile, baseUrl: WEB_DEFAULT_API_URL, model: DEFAULT_IMAGE_MODELS }

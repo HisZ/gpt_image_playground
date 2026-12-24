@@ -43,6 +43,7 @@
 
 | 键 | 含义 |
 |---|---|
+| `showAllProfilesInModelList` | 在首页输入框的模型列表中显示全部 API 配置及其模型（默认 `false`） |
 | `showBatchPrompt` | 在首页提供多提示词批量提交 |
 | `batchPromptEnabled` | 开启批量提交：输入框中以空两行分隔的提示词拆成多个任务 |
 | `batchPromptMode` | `queue` 逐条提交、`concurrent` 同时提交 |
@@ -64,6 +65,7 @@
 | `zipDownloadRoutes` | 用压缩包批量下载的途径：`task-selection`（任务多选）、`favorite-collection-selection`（收藏夹多选）、`image-context-menu-all`（图片右键“下载全部”）、`task-detail-all`（任务详情“下载全部”）、`task-detail-partial`（任务详情中间步骤图）、`agent-round-all`（Agent 对话一轮的全部图片） |
 | `privacyModeShortcut` | 切换隐私模式的快捷键，如 `Ctrl+Shift+H`；空字符串为禁用 |
 | `colorMode` | `system`、`light`、`dark` |
+| `language` | 界面语言：`auto` 跟随系统、`zh-CN` 简体中文、`en` English |
 | `uiFont`、`monoFont` | 界面、代码字体：`default`、`builtin`、`system`、`custom`；`custom` 时字体名写在 `uiFontName`、`monoFontName` |
 | `providerOrder` | 服务商下拉列表的顺序（服务商 id 数组） |
 | `agentApiConfigMode` | 应用内 Agent 对话使用的 API 配置：`off` 用当前配置、`native` 用独立的 Responses API 配置、`hybrid` 文本模型与图像模型分开（文本模型支持 Responses API、Google 或 New API 文本模型配置） |
@@ -87,7 +89,7 @@
 | `apiMode` | `images`（Images API）或 `responses`（Responses API，需要支持 `image_generation` 工具的文本模型） |
 | `model` | 模型 ID 列表，多个以 `, ` 分隔 |
 | `selectedModel` | 该配置当前选中的模型，启用配置后用于生成，值须在 `model` 列表中 |
-| `showInModelList` | 在首页输入框的模型列表中展示此配置及其模型，默认 `false`；当前启用的配置始终可见 |
+| `showInModelList` | 在首页输入框的模型列表中展示此配置及其模型，默认 `false`；当前启用的配置始终可见，开启 `showAllProfilesInModelList` 时所有配置都会显示 |
 | `reasoningEffort` | 文本模型推理强度：`none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max` |
 | `imageGenerationModel` | Responses API 下 `image_generation` 工具使用的图像模型；留空时使用接口默认值 |
 | `svgModel` | SVG 编写模型；Images API 留空使用 `gpt-6.2-sol`，Responses API 留空由接口使用外层 Responses 模型或默认编写模型；原生支持 SVG 的模型无需填写 |
