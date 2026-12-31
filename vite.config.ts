@@ -33,7 +33,7 @@ export default defineConfig(async ({ command, mode }) => {
     base: process.env.VITE_WEB_AUTH_REQUIRED === '1' ? '/' : './',
     build: {
       rollupOptions: {
-        input: { main: resolve('index.html'), en: resolve('en/index.html') },
+        input: { main: resolve('index.html'), en: resolve('en/index.html'), sudoku: resolve('sudoku/index.html') },
       },
     },
     envDir,
