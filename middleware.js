@@ -54,6 +54,16 @@ export default async function middleware(request) {
     `)
   }
 
+  // 独立数独页面及其静态资源无需登录即可访问
+  if (['GET', 'HEAD'].includes(request.method)) {
+    if (path === '/sudoku' || path === '/sudoku/') {
+      return rewrite(new URL('/sudoku/index.html', url), { headers })
+    }
+    if (path === '/sudoku/index.html' || /^\/assets\/(?:sudoku|client)-[^/]+\.(?:js|css)$/.test(path) || path === '/pwa-icon.svg') {
+      return next({ headers })
+    }
+  }
+
   const username = process.env.WEB_AUTH_USERNAME
   const password = process.env.WEB_AUTH_PASSWORD
   const secret = process.env.WEB_AUTH_SESSION_SECRET

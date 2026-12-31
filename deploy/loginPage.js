@@ -53,6 +53,9 @@ export function loginPage(nonce, destination, error) {
     button:hover { opacity: .88; }
     :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
     .error { margin: 0; color: var(--error); font-size: 14px; }
+    .aux { margin: 20px 0 0; text-align: center; font-size: 14px; }
+    .aux a { color: inherit; opacity: .72; text-decoration: none; }
+    .aux a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
   </style>
 </head>
 <body>
@@ -64,6 +67,7 @@ export function loginPage(nonce, destination, error) {
       ${error ? `<p class="error" role="alert">${error}</p>` : ''}
       <button type="submit">登录</button>
     </form>
+    <p class="aux"><a href="/sudoku/">免登录玩数独 →</a></p>
   </main>
   <script nonce="${nonce}">
     navigator.serviceWorker?.getRegistration('/').then((registration) => registration?.update()).catch(() => {})

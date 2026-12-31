@@ -4,6 +4,7 @@ import { setUpdateModalOpen, useReleaseUpdates } from '../hooks/useReleaseUpdate
 import { useTooltip } from '../hooks/useTooltip'
 import { getAgentConversationDisplayTitle } from '../lib/agentConversationState'
 import { detectOs } from '../lib/announcements'
+import { getAppBase } from '../lib/appBase'
 import { getPageScroller, getPageScrollTop } from '../lib/pageScroll'
 import { isIOS, isTauri } from '../lib/platform'
 import { isPresetConfigOnlyEnabled } from '../lib/presetConfig'
@@ -341,6 +342,21 @@ export default function Header() {
                 <CloudSyncIcon className={`w-5 h-5 text-fg-secondary ${syncing ? 'animate-pulse text-tone-blue' : ''}`} />
               </TooltipButton>
             )}
+            <a
+              href={`${getAppBase()}sudoku/`}
+              onClick={() => dismissAllTooltips()}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-fg-secondary hover:bg-fill hover:text-fg transition-colors sm:text-sm"
+              aria-label={t('header.sudoku')}
+            >
+              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <path d="M9 3v18" />
+                <path d="M15 3v18" />
+                <path d="M3 9h18" />
+                <path d="M3 15h18" />
+              </svg>
+              <span className="hidden sm:inline">{t('header.sudoku')}</span>
+            </a>
             <TooltipButton
               tooltip={t('header.help')}
               onClick={() => {

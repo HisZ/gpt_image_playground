@@ -37,6 +37,18 @@ describe('Vercel 网页登录', () => {
     }
   })
 
+  it('允许未登录用户直接访问独立数独页面及其静态资源', async () => {
+    const page = await request('/sudoku', { headers: { accept: 'text/html' } })
+    expect(page.headers.get('x-middleware-rewrite')).toBe(ORIGIN + '/sudoku/index.html')
+    const pageSlash = await request('/sudoku/', { headers: { accept: 'text/html' } })
+    expect(pageSlash.headers.get('x-middleware-rewrite')).toBe(ORIGIN + '/sudoku/index.html')
+    for (const asset of ['/sudoku/index.html', '/assets/sudoku-abc123.js', '/assets/sudoku-abc123.css', '/assets/client-abc123.js', '/pwa-icon.svg']) {
+      expect((await request(asset)).headers.get('x-middleware-next')).toBe('1')
+    }
+    // 主站私有资源仍然受登录保护
+    expect((await request('/assets/App-abc123.js')).status).toBe(401)
+  })
+
   it('校验账号、签发会话并保留站内回跳参数', async () => {
     const wrong = await login('/', 'wrong')
     expect(wrong.status).toBe(401)
